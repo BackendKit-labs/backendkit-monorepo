@@ -1,0 +1,131 @@
+---
+title: Resilient Node.js backends, one package at a time
+description: Composable building blocks for resilient Node.js backends - typed errors, retry, circuit breaker, bulkhead, rate limiting, sagas, idempotency and observability. Optional NestJS bindings.
+template: splash
+---
+
+import { Tabs, TabItem, LinkButton } from '@astrojs/starlight/components';
+import Trace from '../../components/Trace.astro';
+
+<div class="home-hero">
+  <div class="home-copy">
+    <h1>Resilient Node.js backends, one package at a time</h1>
+    <p class="lede">
+      Composable building blocks for the failures every backend meets: typed errors instead of exceptions, retry with a budget,
+      circuit breakers that tell business errors from outages, bulkheads, rate limits and sagas. Each package solves one problem;
+      they share one error model, so they wire together without glue code.
+    </p>
+
+```bash
+npm install @backendkit-labs/result @backendkit-labs/retry
+```
+
+    <div class="home-actions">
+      <LinkButton href="/start/getting-started/" variant="primary">Get started in 5 minutes</LinkButton>
+      <LinkButton href="/packages/result/" variant="secondary">Browse the packages</LinkButton>
+    </div>
+    <p class="home-author">Open source (Apache-2.0), built by <a target="_blank" rel="noopener noreferrer" href="https://www.linkedin.com/in/maironcuellomartinez">Mairon Jose Cuello Martínez</a>. <a target="_blank" rel="noopener noreferrer" href="https://github.com/BackendKit-labs">BackendKit Labs on GitHub</a>.</p>
+  </div>
+  <div class="home-panel">
+    <Trace />
+    <p class="home-note">One call through retry and a circuit breaker. Two transient failures are retried with backoff; the caller gets a value, never an exception.</p>
+  </div>
+</div>
+
+<div class="cols home-cols">
+  <div>
+    <h3>Errors are values</h3>
+    <p><code>Result&lt;T, E&gt;</code> puts every failure in the signature. If it compiles, both paths are handled.</p>
+  </div>
+  <div>
+    <h3>Composable, not monolithic</h3>
+    <p>Use <code>result</code> alone or wire the full stack. No hidden coupling; integrations are duck-typed.</p>
+  </div>
+  <div>
+    <h3>Framework-agnostic core</h3>
+    <p>Zero-dependency cores run in any Node.js project. NestJS modules live in <code>/nestjs</code> subpath exports.</p>
+  </div>
+</div>
+
+## One resilient call
+
+<Tabs>
+  <TabItem label="Result">
+
+```ts
+import { ok, fail, run, match } from '@backendkit-labs/result';
+
+// Wrap any throwing call at the boundary
+const result = await run(() => fetch('https://api.example.com/users/1'));
+
+// Handle both branches, exhaustively
+const message = match(result, {
+  ok:   (res)   => `Got response: ${res.status}`,
+  fail: (error) => `Failed: ${error.message}`,
+});
+```
+
+  </TabItem>
+  <TabItem label="Retry">
+
+```ts
+import { retry } from '@backendkit-labs/retry';
+import { match } from '@backendkit-labs/result';
+
+const result = await retry(() => fetchUser(userId), {
+  maxAttempts: 3,
+  backoff: { type: 'exponential', baseDelay: 200 },
+});
+
+match(result, {
+  ok:   (user)  => res.json(user),
+  fail: (error) => res.status(502).json({ error: error.message }),
+});
+```
+
+  </TabItem>
+  <TabItem label="Retry + circuit breaker">
+
+```ts
+import { CircuitBreaker } from '@backendkit-labs/circuit-breaker';
+import { RetryEngine } from '@backendkit-labs/retry';
+
+const cb = new CircuitBreaker({ name: 'payments', failureThreshold: 50, minimumCalls: 5 });
+
+const engine = new RetryEngine({
+  name: 'payments',
+  integrations: { circuitBreaker: cb },  // checked before every attempt
+});
+
+const result = await engine.execute(() => chargePayment(order));
+
+if (!result.ok && result.error.type === 'circuit-open') {
+  // the breaker was open: no call was made
+}
+```
+
+  </TabItem>
+</Tabs>
+
+## The packages
+
+<div class="cols">
+  <a href="/packages/result/"><h3>result</h3><p>Typed, composable error values. The base every other package returns.</p></a>
+  <a href="/packages/retry/"><h3>retry</h3><p>Exponential backoff, a retry budget, error classification.</p></a>
+  <a href="/packages/circuit-breaker/"><h3>circuit-breaker</h3><p>Fail fast; business errors don't trip it, outages do.</p></a>
+</div>
+<div class="cols">
+  <a href="/packages/bulkhead/"><h3>bulkhead</h3><p>Cap concurrency to a dependency and queue the overflow.</p></a>
+  <a href="/packages/rate-limiter/"><h3>rate-limiter</h3><p>Token bucket and windows, with atomic Redis Lua scripts.</p></a>
+  <a href="/packages/pipeline/"><h3>pipeline</h3><p>Typed async chains: stop on first failure or collect all.</p></a>
+</div>
+<div class="cols">
+  <a href="/packages/http-client/"><h3>http-client</h3><p>Every call returns a Result; retry and breaker built in.</p></a>
+  <a href="/packages/idempotency/"><h3>idempotency</h3><p>Idempotency keys for NestJS: replay, don't repeat.</p></a>
+  <a href="/packages/saga/"><h3>saga</h3><p>Distributed transactions with compensating steps.</p></a>
+</div>
+<div class="cols">
+  <a href="/packages/observability/"><h3>observability</h3><p>Structured logs, metrics and correlation IDs for NestJS.</p></a>
+  <a href="/packages/request-scanner/"><h3>request-scanner</h3><p>An embedded WAF: SQLi, XSS, SSRF, NoSQL injection.</p></a>
+  <a href="/packages/auto-learning/"><h3>auto-learning</h3><p>Tunes breakers, bulkheads and timeouts from real traffic.</p></a>
+</div>
