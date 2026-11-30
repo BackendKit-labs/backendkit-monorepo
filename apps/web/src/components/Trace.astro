@@ -1,0 +1,51 @@
+---
+// The signature of the home page: one call to a payment API as the packages see it.
+// The events follow the documented flow of retry + circuit-breaker (see the retry README, "circuit-breaker" integration).
+const rows: Array<[string, string, string, 'ok' | 'wait' | 'deny' | 'dim']> = [
+  ['0', 'execute', 'payments · chargePayment(ord_81)', 'dim'],
+  ['1', 'cb.canAttempt', 'CLOSED → attempt', 'dim'],
+  ['1', 'attempt failed', 'ETIMEDOUT · transient → cb.onError', 'deny'],
+  ['·', 'backoff', 'exponential · wait 200 ms', 'wait'],
+  ['2', 'attempt failed', 'HTTP 503 · transient → cb.onError', 'deny'],
+  ['·', 'backoff', 'exponential · wait 400 ms', 'wait'],
+  ['3', 'attempt ok', '201 Created · 184 ms → cb.onSuccess', 'ok'],
+  ['→', 'Result', '{ ok: true, value: Charge } · nothing thrown', 'ok'],
+];
+---
+<figure class="trace" aria-label="A call trace">
+  <div class="trace-head">
+    <span class="dot"></span>
+    <span class="file">payments.service.ts</span>
+    <span class="chain">illustrative</span>
+  </div>
+  <ol>
+    {rows.map(([n, ev, detail, kind]) => (
+      <li class={kind}>
+        <span class="n">{n}</span>
+        <span class="ev">{ev}</span>
+        <span class="detail">{detail}</span>
+      </li>
+    ))}
+  </ol>
+</figure>
+
+<style>
+  .trace { margin: 0; border: 1px solid var(--rule); border-radius: 10px; background: #fff; overflow: hidden; font-family: var(--sl-font-mono); font-size: .8rem; box-shadow: 0 1px 0 var(--rule-2); }
+  .trace-head { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; background: var(--wash); border-bottom: 1px solid var(--rule); color: var(--ink-3); }
+  .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent); }
+  .file { color: var(--ink); }
+  .chain { margin-left: auto; font-family: var(--sl-font); font-size: .75rem; }
+  ol { list-style: none; margin: 0; padding: .4rem 0; }
+  li { display: grid; grid-template-columns: 2rem 9.5rem 1fr; gap: .5rem; padding: .32rem .9rem; line-height: 1.5; align-items: baseline; }
+  li + li { border-top: 1px solid var(--rule-2); }
+  .n { color: var(--ink-3); text-align: right; }
+  .ev { color: var(--ink); }
+  .detail { color: var(--ink-2); overflow-wrap: anywhere; }
+  li.ok .ev { color: var(--accent); font-weight: 500; }
+  li.wait { background: #fffbeb; }
+  li.wait .ev { color: #92600a; font-weight: 500; }
+  li.deny { background: #fef3f2; }
+  li.deny .ev, li.deny .detail { color: var(--deny); }
+  li.dim .ev { color: var(--ink-2); }
+  @media (max-width: 40rem) { li { grid-template-columns: 1.4rem 1fr; } .detail { grid-column: 2; } }
+</style>

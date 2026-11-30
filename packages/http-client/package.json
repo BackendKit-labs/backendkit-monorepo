@@ -6,7 +6,7 @@
     "name": "BackendKit Labs",
     "email": "hello@backendkitlabs.dev"
   },
-  "description": "Production-grade HTTP client for Node.js â€” built on axios with circuit breaker, retry with backoff, request cancellation, typed Result responses, pipeline middleware, and optional NestJS integration",
+  "description": "Production-grade HTTP client for Node.js — built on axios with circuit breaker, retry with backoff, request cancellation, typed Result responses, pipeline middleware, and optional NestJS integration",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
