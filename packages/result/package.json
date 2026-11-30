@@ -6,7 +6,7 @@
     "name": "BackendKit Labs",
     "email": "hello@backendkitlabs.dev"
   },
-  "description": "Type-safe Result monad for Node.js â€” generic error types, observability, resilience, and optional NestJS integration",
+  "description": "Type-safe Result monad for Node.js — generic error types, observability, resilience, and optional NestJS integration",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

@@ -6,7 +6,7 @@
     "name": "BackendKit Labs",
     "email": "hello@backendkitlabs.dev"
   },
-  "description": "Type-safe async pipeline â€” Chain of Responsibility with stop-on-first / collect-all modes, conditional steps, observability hooks, and optional NestJS integration",
+  "description": "Type-safe async pipeline — Chain of Responsibility with stop-on-first / collect-all modes, conditional steps, observability hooks, and optional NestJS integration",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

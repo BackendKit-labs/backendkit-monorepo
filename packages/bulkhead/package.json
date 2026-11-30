@@ -12,7 +12,7 @@
     "url": "https://github.com/BackendKit-labs/backendkit-monorepo.git",
     "directory": "packages/bulkhead"
   },
-  "description": "Bulkhead concurrency limiting for Node.js â€” inspired by Resilience4j, with optional NestJS integration",
+  "description": "Bulkhead concurrency limiting for Node.js — inspired by Resilience4j, with optional NestJS integration",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
