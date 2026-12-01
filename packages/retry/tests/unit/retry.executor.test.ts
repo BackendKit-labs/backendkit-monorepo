@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { RetryExecutor, type ExecutorDependencies } from '../../src/retry/retry.executor.js';
 import { HookRunner } from '../../src/retry/retry.hooks.js';
 import { DefaultErrorClassifier } from '../../src/conditions/error.classifier.js';

@@ -93,6 +93,8 @@ match(result, {
 const result = await retry(() => callExternalApi());
 ```
 
+Only **transient** errors are retried: network codes (`ECONNRESET`, `ETIMEDOUT`, ...), timeouts, HTTP 429 and 5xx, `circuit-open` and `bulkhead-rejected`. A plain `new Error('...')` has no status or code, so it is `type: 'unknown'` and **permanent**: one attempt, no retry. Attach a `status` or `code` to the error, or use `retryIf` / `classifiers`, to retry it.
+
 ### Handle specific error types
 
 ```typescript
@@ -118,8 +120,8 @@ if (!result.ok) {
 
 ```typescript
 import { RetryEngine } from '@backendkit-labs/retry';
-import { circuitBreaker } from '@backendkit-labs/circuit-breaker';
-import { bulkhead } from '@backendkit-labs/bulkhead';
+import { CircuitBreaker } from '@backendkit-labs/circuit-breaker';
+import { Bulkhead } from '@backendkit-labs/bulkhead';
 
 const engine = new RetryEngine({
   name: 'payment-gateway',
@@ -129,10 +131,10 @@ const engine = new RetryEngine({
     timeout: { attemptTimeoutMs: 5_000, globalTimeoutMs: 20_000 },
   },
   integrations: {
-    circuitBreaker: circuitBreaker({ failureThreshold: 5, cooldownMs: 10_000 }),
-    bulkhead: bulkhead({ maxConcurrent: 10, maxQueue: 20 }),
+    circuitBreaker: new CircuitBreaker({ name: 'payment-gateway', failureThreshold: 50, openTimeoutMs: 10_000 }),
+    bulkhead: new Bulkhead({ name: 'payment-gateway', maxConcurrentCalls: 10, maxQueueSize: 20, queueTimeoutMs: 5_000, rejectWhenFull: true }),
     observability: {
-      logger: myLogger,
+      logger: console,
       metrics: myMetricsEmitter,
     },
   },
@@ -169,7 +171,7 @@ interface RetryConfig {
   budget?: Partial<RetryBudgetConfig>;
   idempotency?: Partial<IdempotencyConfig>;
   classifiers?: ClassifierRule[];
-  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number;
+  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number | undefined;
   hooks?: RetryHooks;
   fallback?: (error: RetryErrorPayload) => unknown | Promise<unknown>;
   correlationId?: string;
@@ -258,7 +260,7 @@ await retry(task, {
 });
 ```
 
-Budget exhaustion produces `type: 'unknown'` with `metadata.budgetExhausted: true`. Share a budget across calls by reusing the same `RetryEngine` instance.
+Budget exhaustion returns the last attempt's error (its `type` is that error's type, e.g. `'network'`) with `metadata.budgetExhausted: true`. The budget only starts refusing retries once the window has seen `minRequestCount` calls. Share a budget across calls by reusing the same `RetryEngine` instance.
 
 ### hooks
 
@@ -299,6 +301,8 @@ const result = await retry(() => fetchConfig(), {
 // result.ok === true, result.value === DEFAULT_CONFIG
 ```
 
+`fallback` runs when transient errors exhaust `maxAttempts`, when the budget refuses a retry, or when `retryIf` returns `false`. It does **not** run when the call is aborted — by `abortIf`, or by default for a permanent error (e.g. a 4xx, or a plain `Error` with no status/code): those return `fail(...)` after one attempt.
+
 ### dynamicDelay
 
 Override backoff with a delay computed from the error — useful for respecting `Retry-After` headers:
@@ -311,7 +315,7 @@ await retry(task, {
       const retryAfterMs = (error.cause as any)?.retryAfterMs ?? 5_000;
       return retryAfterMs;
     }
-    return 0; // 0 = fall back to backoff strategy
+    return undefined; // undefined = use the backoff strategy (0 means retry with no delay)
   },
 });
 ```
@@ -376,7 +380,7 @@ Delay grows linearly:
 import { LinearBackoff } from '@backendkit-labs/retry';
 
 new LinearBackoff({ baseDelay: 200, multiplier: 1.5, maxDelay: 5_000 });
-// attempt 1→2: 200ms, 2→3: 300ms, 3→4: 450ms, ...
+// delay = baseDelay × attempt × multiplier → 1→2: 300ms, 2→3: 600ms, 3→4: 900ms, ...
 ```
 
 Shorthand: `{ type: 'linear', baseDelay: 200, multiplier: 1.5, maxDelay: 5_000 }`
@@ -432,7 +436,6 @@ interface RetryMetadata {
   totalElapsedMs: number;    // total operation duration
   lastError?: RetryErrorPayload;
   budgetExhausted?: boolean; // true if stopped by budget
-  circuitOpen?: boolean;     // true if stopped by circuit breaker
 }
 ```
 
@@ -452,7 +455,7 @@ if (!result.ok) {
       console.log(`Timed out after ${error.metadata.totalElapsedMs}ms`);
       break;
     case 'circuit-open':
-      console.log('Circuit breaker is OPEN — fast-failed without retrying');
+      console.log('Circuit breaker stayed OPEN on every attempt — the task was never called');
       break;
     case 'network':
       console.log('Network error:', error.cause);
@@ -489,12 +492,12 @@ const engine = new RetryEngine({
 const result = await engine.execute(() => chargePayment(order));
 
 if (!result.ok && result.error.type === 'circuit-open') {
-  // Breaker was OPEN — Retry returned immediately without calling the task
+  // Breaker stayed OPEN on every attempt — the task was never called
 }
 ```
 
 **Execution flow:**
-1. `Retry` calls `cb.canAttempt()` before every attempt. If `false` → returns `{ type: 'circuit-open' }` immediately.
+1. `Retry` calls `cb.canAttempt()` before every attempt. If `false`, that attempt is skipped (the task is not called) and counted as `circuit-open`, which is transient: Retry backs off and checks again, so the breaker can move to half-open in the meantime. After `maxAttempts` it returns `{ type: 'circuit-open' }`. Use `maxAttempts: 1` to fail fast.
 2. On success → `cb.onSuccess(durationMs)` — registers the healthy call.
 3. On transient failure → `cb.onError(err)` — updates the breaker's failure counter.
 4. On permanent/business failure (e.g. 422) → CB is **not** notified — this is not an infrastructure problem.
@@ -511,19 +514,26 @@ Limits the concurrency of attempts. Every attempt — including retries — pass
 import { Bulkhead } from '@backendkit-labs/bulkhead';
 import { RetryEngine } from '@backendkit-labs/retry';
 
-const bulkhead = new Bulkhead({ maxConcurrent: 10, maxQueue: 20 });
+const bulkhead = new Bulkhead({
+  name: 'orders',
+  maxConcurrentCalls: 10,
+  maxQueueSize: 20,
+  queueTimeoutMs: 5_000,
+  rejectWhenFull: true,
+});
 
 const engine = new RetryEngine({
   name: 'orders',
   integrations: {
-    bulkhead,  // duck-typed: execute(fn) / isFull()
+    bulkhead,  // duck-typed: execute(fn)
   },
 });
 ```
 
 **Execution flow:**
 - Each attempt (including retries) is wrapped in `bulkhead.execute(fn)`.
-- If the bulkhead is full → it rejects → `Retry` classifies as `type: 'bulkhead-rejected'` (transient by default) → waits with backoff and re-queues.
+- If the bulkhead is full → it rejects (`BulkheadRejectedError` / `BulkheadTimeoutError`) → `Retry` classifies it as `type: 'bulkhead-rejected'` (transient by default) → waits with backoff and tries again.
+- A bulkhead rejection is **not** reported to the circuit breaker: the call never reached the dependency.
 
 ---
 
@@ -565,18 +575,21 @@ The thrown error with a `.status` property is detected as `type: 'http'` and cla
 
 ### `@backendkit-labs/observability`
 
-Plug in any logger and metrics emitter that satisfy the minimal duck-typed interfaces:
+Plug in any logger and metrics emitter that satisfy the minimal duck-typed interfaces: the logger needs `warn(msg, meta)` (`console` works as is), the metrics emitter needs `emit({ name, value, tags })`.
+
+`LoggerService` from `@backendkit-labs/observability` takes a context *string* as its second argument, so pass it through a one-line adapter or the meta is lost:
 
 ```typescript
-import { Logger } from '@backendkit-labs/observability';
+const logger = { warn: (msg: string, meta?: unknown) => loggerService.warn(`${msg} ${JSON.stringify(meta)}`, 'Retry') };
+// [warn] [Retry] Retry: attempt failed {"attempt":1,"message":"reset","type":"network","classification":"transient"}
+```
 
-const logger = new Logger({ service: 'payments' });
-
+```typescript
 const engine = new RetryEngine({
   name: 'payments',
   integrations: {
     observability: {
-      logger,                         // info / warn / error
+      logger: console,                // warn(msg, meta)
       metrics: metricsRegistry,       // emit(event)
     },
   },
@@ -587,7 +600,6 @@ const engine = new RetryEngine({
 
 ```
 WARN  "Retry: attempt failed"  { attempt: 2, type: 'http', classification: 'transient' }
-ERROR "Retry: exhausted"       { attempts: 3, type: 'http', totalElapsedMs: 1842 }
 ```
 
 **Metrics emitted automatically:**
@@ -596,7 +608,6 @@ ERROR "Retry: exhausted"       { attempts: 3, type: 'http', totalElapsedMs: 1842
 |---|---|---|
 | `Retry.attempt_failed` | After each failed attempt | `attempt`, `type`, `classification` |
 | `Retry.success` | On eventual success | `attempt` (attempt number that succeeded) |
-| `Retry.exhausted` | All retries exhausted | `type` |
 | `Retry.budget_exhausted` | Budget refused a retry | — |
 
 ---
@@ -608,12 +619,11 @@ The most complete pattern for a production service — circuit breaker, bulkhead
 ```typescript
 import { CircuitBreaker } from '@backendkit-labs/circuit-breaker';
 import { Bulkhead }        from '@backendkit-labs/bulkhead';
-import { Logger }          from '@backendkit-labs/observability';
 import { RetryEngine }     from '@backendkit-labs/retry';
 
 const cb       = new CircuitBreaker({ name: 'payments', failureThreshold: 50, minimumCalls: 5 });
-const bulkhead = new Bulkhead({ maxConcurrent: 10, maxQueue: 20 });
-const logger   = new Logger({ service: 'payments-client' });
+const bulkhead = new Bulkhead({ name: 'payments-client', maxConcurrentCalls: 10, maxQueueSize: 20, queueTimeoutMs: 5_000, rejectWhenFull: true });
+const logger   = console;  // or the LoggerService adapter shown above
 
 const engine = new RetryEngine({
   name: 'payments-client',
@@ -788,7 +798,7 @@ Standalone function using a global default registry.
 
 | Param | Type | Description |
 |---|---|---|
-| `task` | `() => Promise<T>` | The async operation to retry |
+| `task` | `(signal: AbortSignal) => Promise<T>` | The async operation to retry; pass `signal` to `fetch`/axios so a timeout cancels it |
 | `options` | `Partial<RetryConfig>` | Optional config overrides |
 | Returns | `Promise<Result<T, RetryError>>` | Never throws |
 
@@ -820,8 +830,8 @@ Standalone function using a global default registry.
 | `RetryService` | `Injectable` | `.execute(task, options?)` |
 | `Retry` | `MethodDecorator` | `@Retry(config)` |
 | `RetryInterceptor` | `NestInterceptor` | Intercepts methods decorated with `@Retry` |
-| `RETRY_ENGINE_TOKEN` | `string` | DI token for `RetryEngine` |
-| `RETRY_REGISTRY_TOKEN` | `string` | DI token for `RetryRegistry` |
+| `RETRY_ENGINE_TOKEN` | `symbol` | DI token for `RetryEngine` |
+| `RETRY_REGISTRY_TOKEN` | `symbol` | DI token for `RetryRegistry` |
 
 ---
 
