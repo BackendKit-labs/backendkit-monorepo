@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { RetryEngine } from '../../src/retry/retry.engine.js';
 
-function makeEngine(overrides?: ConstructorParameters<typeof RetryEngine>[0]): RetryEngine {
+function makeEngine(overrides?: Partial<ConstructorParameters<typeof RetryEngine>[0]>): RetryEngine {
   return new RetryEngine({ name: 'test', ...overrides });
 }
 

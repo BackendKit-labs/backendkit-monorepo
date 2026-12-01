@@ -46,6 +46,9 @@ const NETWORK_CODES = new Set([
   'ERR_NETWORK', // axios, no response received
 ]);
 
+/** Error names thrown by `Bulkhead` from `@backendkit-labs/bulkhead` when it turns a call away. */
+const BULKHEAD_REJECTIONS = new Set(['BulkheadRejectedError', 'BulkheadTimeoutError']);
+
 function getHttpStatus(err: unknown): number | undefined {
   if (err == null || typeof err !== 'object') return undefined;
   const e = err as Record<string, unknown>;
@@ -84,6 +87,11 @@ function normalizeError(err: unknown, attempt: number, startTime: number): Retry
 
   if (err instanceof AttemptTimeoutError || err instanceof GlobalTimeoutError) {
     return { type: 'timeout', message: err.message, attempt, elapsedMs, cause: err };
+  }
+
+  // Duck-typed by name so retry does not depend on @backendkit-labs/bulkhead.
+  if (err instanceof Error && BULKHEAD_REJECTIONS.has(err.name)) {
+    return { type: 'bulkhead-rejected', message: err.message, attempt, elapsedMs, cause: err };
   }
 
   const status = getHttpStatus(err);
@@ -214,8 +222,9 @@ export class RetryExecutor {
 
         // Only notify the circuit breaker of transient (infrastructure-shaped)
         // failures -- a permanent/business failure (e.g. 404, 422) says nothing
-        // about whether the dependency itself is healthy.
-        if (classification === 'transient') {
+        // about whether the dependency itself is healthy. Neither does a local
+        // bulkhead rejection: the call never reached the dependency.
+        if (classification === 'transient' && payload.type !== 'bulkhead-rejected') {
           circuitBreaker?.onError(err);
         }
         budget?.recordFailure();

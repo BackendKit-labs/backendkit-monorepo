@@ -166,8 +166,8 @@ export interface RetryConfig {
   budget?: Partial<RetryBudgetConfig>;
   idempotency?: Partial<IdempotencyConfig>;
   classifiers?: ClassifierRule[];
-  /** Dynamic delay based on error (overrides backoff). */
-  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number;
+  /** Delay in ms before the next attempt. Return `undefined` to use the backoff strategy; `0` retries with no delay. */
+  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number | undefined;
   hooks?: RetryHooks;
   /** Fallback value/function when retries exhausted. */
   fallback?: (error: RetryErrorPayload) => unknown | Promise<unknown>;
@@ -200,15 +200,20 @@ export interface CircuitBreakerLike {
   getState(): unknown;
 }
 
+/**
+ * Satisfied by `Bulkhead` from `@backendkit-labs/bulkhead`. A rejection is
+ * recognised by the error's `name` (`BulkheadRejectedError` /
+ * `BulkheadTimeoutError`) and reported as `bulkhead-rejected`.
+ */
 export interface BulkheadLike {
   execute<T>(fn: () => Promise<T>): Promise<T>;
-  isFull(): boolean;
 }
 
+/** Retry only calls `warn` (one line per failed attempt). `console` satisfies it, and so does `LoggerService` from `@backendkit-labs/observability`. */
 export interface BkLoggerLike {
-  info(msg: string, meta?: unknown): void;
   warn(msg: string, meta?: unknown): void;
-  error(msg: string, meta?: unknown): void;
+  info?(msg: string, meta?: unknown): void;
+  error?(msg: string, meta?: unknown): void;
 }
 
 export interface MetricsEmitterLike {

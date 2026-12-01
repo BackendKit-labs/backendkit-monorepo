@@ -8,7 +8,7 @@
     "start": "tsx index.ts"
   },
   "dependencies": {
-    "@backendkit-labs/retry": "0.1.1",
+    "@backendkit-labs/retry": "^0.2.0",
     "@backendkit-labs/result": "0.2.1"
   },
   "devDependencies": {

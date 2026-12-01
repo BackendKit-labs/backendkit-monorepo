@@ -11,10 +11,8 @@ const defaultRegistry = new RetryRegistry();
  * @example
  * ```ts
  * const result = await retry(() => fetchUser(id), { maxAttempts: 3 });
- * result.match(
- *   (user) => res.json(user),
- *   (error) => res.status(502).json({ error: error.message }),
- * );
+ * if (result.ok) res.json(result.value);
+ * else res.status(502).json({ error: result.error.message });
  * ```
  */
 export async function retry<T>(
