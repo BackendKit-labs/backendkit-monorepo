@@ -139,6 +139,7 @@ export interface RetryMetadata {
   totalElapsedMs: number;
   lastError?: RetryErrorPayload;
   budgetExhausted?: boolean;
+  /** @deprecated Never set. A circuit-open stop is reported as `error.type === 'circuit-open'`. */
   circuitOpen?: boolean;
 }
 
@@ -209,7 +210,11 @@ export interface BulkheadLike {
   execute<T>(fn: () => Promise<T>): Promise<T>;
 }
 
-/** Retry only calls `warn` (one line per failed attempt). `console` satisfies it, and so does `LoggerService` from `@backendkit-labs/observability`. */
+/**
+ * Retry only calls `warn(msg, meta)` (one line per failed attempt); `console` satisfies it.
+ * `LoggerService` from `@backendkit-labs/observability` takes a context string as its second
+ * argument, so wrap it: `{ warn: (msg, meta) => loggerService.warn(`${msg} ${JSON.stringify(meta)}`, 'Retry') }`.
+ */
 export interface BkLoggerLike {
   warn(msg: string, meta?: unknown): void;
   info?(msg: string, meta?: unknown): void;

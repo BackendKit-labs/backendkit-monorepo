@@ -93,7 +93,7 @@ match(result, {
 const result = await retry(() => callExternalApi());
 ```
 
-Only **transient** errors are retried: network codes (`ECONNRESET`, `ETIMEDOUT`, ...), timeouts, HTTP 408/429/5xx, `circuit-open` and `bulkhead-rejected`. A plain `new Error('...')` has no status or code, so it is `type: 'unknown'` and **permanent**: one attempt, no retry. Attach a `status` or `code` to the error, or use `retryIf` / `classifiers`, to retry it.
+Only **transient** errors are retried: network codes (`ECONNRESET`, `ETIMEDOUT`, ...), timeouts, HTTP 429 and 5xx, `circuit-open` and `bulkhead-rejected`. A plain `new Error('...')` has no status or code, so it is `type: 'unknown'` and **permanent**: one attempt, no retry. Attach a `status` or `code` to the error, or use `retryIf` / `classifiers`, to retry it.
 
 ### Handle specific error types
 
@@ -171,7 +171,7 @@ interface RetryConfig {
   budget?: Partial<RetryBudgetConfig>;
   idempotency?: Partial<IdempotencyConfig>;
   classifiers?: ClassifierRule[];
-  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number;
+  dynamicDelay?: (error: RetryErrorPayload, attempt: number) => number | undefined;
   hooks?: RetryHooks;
   fallback?: (error: RetryErrorPayload) => unknown | Promise<unknown>;
   correlationId?: string;
@@ -455,7 +455,7 @@ if (!result.ok) {
       console.log(`Timed out after ${error.metadata.totalElapsedMs}ms`);
       break;
     case 'circuit-open':
-      console.log('Circuit breaker is OPEN — fast-failed without retrying');
+      console.log('Circuit breaker stayed OPEN on every attempt — the task was never called');
       break;
     case 'network':
       console.log('Network error:', error.cause);
@@ -575,7 +575,14 @@ The thrown error with a `.status` property is detected as `type: 'http'` and cla
 
 ### `@backendkit-labs/observability`
 
-Plug in any logger and metrics emitter that satisfy the minimal duck-typed interfaces: the logger needs `warn(msg, meta)` (`console` works, and so does `LoggerService` from `@backendkit-labs/observability`), the metrics emitter needs `emit({ name, value, tags })`.
+Plug in any logger and metrics emitter that satisfy the minimal duck-typed interfaces: the logger needs `warn(msg, meta)` (`console` works as is), the metrics emitter needs `emit({ name, value, tags })`.
+
+`LoggerService` from `@backendkit-labs/observability` takes a context *string* as its second argument, so pass it through a one-line adapter or the meta is lost:
+
+```typescript
+const logger = { warn: (msg: string, meta?: unknown) => loggerService.warn(`${msg} ${JSON.stringify(meta)}`, 'Retry') };
+// [warn] [Retry] Retry: attempt failed {"attempt":1,"message":"reset","type":"network","classification":"transient"}
+```
 
 ```typescript
 const engine = new RetryEngine({
@@ -616,7 +623,7 @@ import { RetryEngine }     from '@backendkit-labs/retry';
 
 const cb       = new CircuitBreaker({ name: 'payments', failureThreshold: 50, minimumCalls: 5 });
 const bulkhead = new Bulkhead({ name: 'payments-client', maxConcurrentCalls: 10, maxQueueSize: 20, queueTimeoutMs: 5_000, rejectWhenFull: true });
-const logger   = console;  // or LoggerService from @backendkit-labs/observability
+const logger   = console;  // or the LoggerService adapter shown above
 
 const engine = new RetryEngine({
   name: 'payments-client',

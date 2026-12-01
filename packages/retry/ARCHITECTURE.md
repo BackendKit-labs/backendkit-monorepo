@@ -385,7 +385,7 @@ export interface RetryMetadata {
   totalElapsedMs: number;
   lastError?: RetryErrorPayload;
   budgetExhausted?: boolean;
-  circuitOpen?: boolean;
+  circuitOpen?: boolean;   // @deprecated: never set; see error.type === 'circuit-open'
 }
 
 export type RetryError = RetryErrorPayload & { metadata: RetryMetadata };
@@ -437,13 +437,14 @@ export interface CircuitBreakerLike {
 
 export interface BulkheadLike {
   execute<T>(fn: () => Promise<T>): Promise<T>;
-  isFull(): boolean;
+  // A rejection is recognised by error name (BulkheadRejectedError / BulkheadTimeoutError)
+  // and reported as 'bulkhead-rejected'; it is not counted against the circuit breaker.
 }
 
 export interface BkLoggerLike {
-  info(msg: string, meta?: unknown): void;
-  warn(msg: string, meta?: unknown): void;
-  error(msg: string, meta?: unknown): void;
+  warn(msg: string, meta?: unknown): void;   // the only method Retry calls
+  info?(msg: string, meta?: unknown): void;
+  error?(msg: string, meta?: unknown): void;
 }
 
 export interface MetricsEmitterLike {
@@ -662,7 +663,8 @@ export interface CircuitBreakerLike {
 ```typescript
 export interface BulkheadLike {
   execute<T>(fn: () => Promise<T>): Promise<T>;
-  isFull(): boolean;
+  // A rejection is recognised by error name (BulkheadRejectedError / BulkheadTimeoutError)
+  // and reported as 'bulkhead-rejected'; it is not counted against the circuit breaker.
 }
 ```
 
@@ -671,24 +673,23 @@ export interface BulkheadLike {
 ```typescript
 // Inside AgainExecutor, at each lifecycle point:
 
-// Logs (via BkLoggerLike.warn):
-// 1. beforeRetry → warn("Retry: retrying", { attempt, delayMs, error, correlationId })
-// 2. onExhausted → error("Retry: exhausted", { attempts, error, correlationId })
+// Logs (via BkLoggerLike.warn) — the only log line:
+// 1. after each failed attempt → warn("Retry: attempt failed", { attempt, message, type, classification, correlationId })
 
 // Metrics (via MetricsEmitterLike.emit):
-// 1. after retry → emit({ name: 'Retry.attempt', value: 1, tags: { engine, attempt, error_type } })
-// 2. on success → emit({ name: 'Retry.success', value: 1, tags: { engine, attempts } })
-// 3. on exhausted → emit({ name: 'Retry.exhausted', value: 1, tags: { engine, error_type } })
-// 4. on budget exhausted → emit({ name: 'Retry.budget_exhausted', value: 1, tags: { engine } })
+// 1. after each failed attempt → emit({ name: 'Retry.attempt_failed', value: 1, tags: { attempt, type, classification } })
+// 2. on success → emit({ name: 'Retry.success', value: 1, tags: { attempt } })
+// 3. on budget exhausted → emit({ name: 'Retry.budget_exhausted', value: 1 })
+// (no 'Retry.exhausted' metric and no exhausted log line: use the onExhausted hook)
 ```
 
 **Integration contracts (duck-typed):**
 
 ```typescript
 export interface BkLoggerLike {
-  info(msg: string, meta?: unknown): void;
-  warn(msg: string, meta?: unknown): void;
-  error(msg: string, meta?: unknown): void;
+  warn(msg: string, meta?: unknown): void;   // the only method Retry calls
+  info?(msg: string, meta?: unknown): void;
+  error?(msg: string, meta?: unknown): void;
 }
 
 export interface MetricsEmitterLike {
