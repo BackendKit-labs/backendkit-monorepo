@@ -4,6 +4,7 @@ import { APP_INTERCEPTOR, Reflector }        from '@nestjs/core';
 import { IDEMPOTENCY_OPTIONS, IDEMPOTENCY_STORE } from './idempotency.constants.js';
 import { IdempotencyInterceptor }                  from './interceptors/idempotency.interceptor.js';
 import { InMemoryIdempotencyStore }                from './store/in-memory.store.js';
+import type { IdempotencyStore } from './store/idempotency-store.interface.js';
 import type {
   IdempotencyModuleAsyncOptions,
   IdempotencyModuleOptions,
@@ -11,6 +12,13 @@ import type {
 } from './idempotency.types.js';
 
 type InjectionTokens = (InjectionToken | OptionalFactoryDependency)[];
+
+/** The store comes from the module options (`store`), so forRootAsync can build it from injected clients. */
+const storeProvider: Provider = {
+  provide:    IDEMPOTENCY_STORE,
+  useFactory: (opts: IdempotencyModuleOptions): IdempotencyStore => opts.store ?? new InMemoryIdempotencyStore(),
+  inject:     [IDEMPOTENCY_OPTIONS],
+};
 
 @Module({})
 export class IdempotencyModule {
@@ -20,9 +28,8 @@ export class IdempotencyModule {
       module:    IdempotencyModule,
       providers: [
         { provide: IDEMPOTENCY_OPTIONS, useValue: options },
-        { provide: IDEMPOTENCY_STORE, useClass: InMemoryIdempotencyStore },
+        storeProvider,
         { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
-        InMemoryIdempotencyStore,
         Reflector,
       ],
       exports: [IDEMPOTENCY_STORE],
@@ -50,9 +57,8 @@ export class IdempotencyModule {
       imports: asyncOptions.imports ?? [],
       providers: [
         optionsProvider,
-        { provide: IDEMPOTENCY_STORE, useClass: InMemoryIdempotencyStore },
+        storeProvider,
         { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
-        InMemoryIdempotencyStore,
       ],
       exports: [IDEMPOTENCY_STORE],
     };

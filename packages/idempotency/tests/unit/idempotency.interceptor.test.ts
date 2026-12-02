@@ -7,7 +7,6 @@ import { IdempotencyInterceptor }       from '../../src/interceptors/idempotency
 import { InMemoryIdempotencyStore }     from '../../src/store/in-memory.store.js';
 import {
   IDEMPOTENCY_KEY_HEADER,
-  IDEMPOTENCY_META_KEY,
   IDEMPOTENCY_REPLAYED_HEADER,
 } from '../../src/idempotency.constants.js';
 import {

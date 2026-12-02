@@ -587,13 +587,13 @@ const lock = new RedisLockAdapter(redis, {
 });
 ```
 
-Duck-typed `RedisLockClient` — any compatible client works:
+Duck-typed `RedisLockClient`, tested against a real Redis with `ioredis` and `redis` (node-redis v4+); Upstash-style clients (`set(key, value, { nx, px })`) work too. Each client spells `SET`'s options differently and the adapter detects which one it was given — node-redis, for instance, silently ignores ioredis-style `'NX', 'PX'` arguments, which would let every caller take the lock.
 
 ```typescript
 export interface RedisLockClient {
-  set(key: string, value: string, mode: 'NX', duration: 'PX', ttl: number): Promise<'OK' | null>;
-  get(key: string): Promise<string | null>;
-  del(key: string): Promise<number>;
+  set(...args: any[]): Promise<unknown>;
+  get(key: string): Promise<unknown>;
+  del(key: string): Promise<unknown>;
 }
 ```
 

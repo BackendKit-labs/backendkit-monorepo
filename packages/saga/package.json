@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/saga",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "Apache-2.0",
   "author": {
     "name": "BackendKit Labs",
@@ -56,7 +56,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "format": "prettier --write src/",
-    "prepublishOnly": "npm run build && npm run test && npm run lint"
+    "prepublishOnly": "npm run build && npm run test && npm run lint",
+    "test:integration": "vitest run -c vitest.redis.config.ts"
   },
   "keywords": [
     "saga",
@@ -99,15 +100,33 @@
     "rxjs": ">=7.0.0"
   },
   "peerDependenciesMeta": {
-    "@backendkit-labs/bulkhead": { "optional": true },
-    "@backendkit-labs/circuit-breaker": { "optional": true },
-    "@backendkit-labs/http-client": { "optional": true },
-    "@backendkit-labs/observability": { "optional": true },
-    "@backendkit-labs/pipeline": { "optional": true },
-    "@nestjs/common": { "optional": true },
-    "@nestjs/core": { "optional": true },
-    "reflect-metadata": { "optional": true },
-    "rxjs": { "optional": true }
+    "@backendkit-labs/bulkhead": {
+      "optional": true
+    },
+    "@backendkit-labs/circuit-breaker": {
+      "optional": true
+    },
+    "@backendkit-labs/http-client": {
+      "optional": true
+    },
+    "@backendkit-labs/observability": {
+      "optional": true
+    },
+    "@backendkit-labs/pipeline": {
+      "optional": true
+    },
+    "@nestjs/common": {
+      "optional": true
+    },
+    "@nestjs/core": {
+      "optional": true
+    },
+    "reflect-metadata": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@backendkit-labs/circuit-breaker": "*",
@@ -119,7 +138,9 @@
     "@types/uuid": "^9.0.7",
     "@vitest/coverage-v8": "^2.0.0",
     "eslint": "^9.0.0",
+    "ioredis": "^5.11.1",
     "prettier": "^3.0.0",
+    "redis": "^4.7.1",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
     "tsup": "^8.0.0",
