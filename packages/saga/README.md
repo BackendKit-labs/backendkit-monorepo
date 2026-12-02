@@ -459,22 +459,20 @@ Key schema:
 | `saga:index:status:{status}` | Set | Saga IDs grouped by status |
 | `saga:index:type:{sagaType}` | Set | Saga IDs grouped by type |
 
-Duck-typed `RedisClient` interface — works with `ioredis`, `@upstash/redis`, `redis` (node-redis v4), or any compatible client:
+Duck-typed `RedisClient`, tested against a real Redis with `ioredis` and `redis` (node-redis v4+). The two spell the set/sorted-set commands differently (`zadd(key, score, member)` vs `zAdd(key, { score, value })`, ...) and the adapter detects which one it was given. Any other client must expose the ioredis-style lowercase methods; `@upstash/redis` is not supported (its `zadd` takes `{ score, member }`).
 
 ```typescript
 export interface RedisClient {
-  get(key: string): Promise<string | null>;
-  set(key: string, value: string): Promise<'OK' | null>;
-  expire(key: string, seconds: number): Promise<number>;
-  del(key: string): Promise<number>;
-  zadd(key: string, score: number, member: string): Promise<number>;
-  zrangebyscore(key: string, min: number | '-inf', max: number | '+inf'): Promise<string[]>;
-  zrem(key: string, member: string): Promise<number>;
-  sadd(key: string, member: string): Promise<number>;
-  smembers(key: string): Promise<string[]>;
-  srem(key: string, member: string): Promise<number>;
+  get(key: string): Promise<unknown>;
+  set(key: string, value: string): Promise<unknown>;
+  expire(key: string, seconds: number): Promise<unknown>;
+  del(key: string): Promise<unknown>;
+  // ioredis: zadd, zrangebyscore, zrem, sadd, smembers, srem
+  // node-redis: zAdd, zRangeByScore, zRem, sAdd, sMembers, sRem
 }
 ```
+
+A client with neither spelling fails at construction with `RedisAdapter: the Redis client has no zadd() — use ioredis or node-redis (v4+)`.
 
 ### Custom Connector — MongoDB, DynamoDB, ORMs
 
@@ -587,7 +585,7 @@ const lock = new RedisLockAdapter(redis, {
 });
 ```
 
-Duck-typed `RedisLockClient`, tested against a real Redis with `ioredis` and `redis` (node-redis v4+); Upstash-style clients (`set(key, value, { nx, px })`) work too. Each client spells `SET`'s options differently and the adapter detects which one it was given — node-redis, for instance, silently ignores ioredis-style `'NX', 'PX'` arguments, which would let every caller take the lock.
+Duck-typed `RedisLockClient`, tested against a real Redis with `ioredis` and `redis` (node-redis v4+). Other clients get `set(key, value, { nx, px })` (Upstash-style; not tested against Upstash). Each client spells `SET`'s options differently and the adapter detects which one it was given — node-redis, for instance, silently ignores ioredis-style `'NX', 'PX'` arguments, which would let every caller take the lock.
 
 ```typescript
 export interface RedisLockClient {

@@ -4,7 +4,7 @@
 // Redis distributed LockProvider.
 // Uses SET NX PX for acquire (atomic) and DEL for release.
 // Duck-typed client: works with ioredis, node-redis (v4+) and Upstash-style clients;
-// each spells SET's NX/PX options differently (see dialectOf).
+// each spells SET's NX/PX options differently (see ../redis/dialect).
 //
 // Key schema: saga:lock:{lockKey}
 // ---------------------------------------------------------------------------
@@ -12,6 +12,7 @@
 import { ok, fail } from '@backendkit-labs/result';
 import type { LockProvider } from '../types/lock.types';
 import type { SagaResult } from '../types/error.types';
+import { redisDialectOf, type RedisDialect } from '../redis/dialect';
 
 // ---- Duck-typed Redis client ----
 
@@ -22,32 +23,18 @@ export interface RedisLockClient {
   del(key: string): Promise<unknown>;
 }
 
-type Dialect = 'ioredis' | 'node-redis' | 'object-lowercase';
-
-/**
- * ioredis: positional tokens (`'NX', 'PX', ttl`), has `defineCommand`.
- * node-redis: `{ NX, PX }` object, has `sendCommand` — it ignores positional tokens and runs a
- * plain SET, which would make every acquire succeed. Anything else: `{ nx, px }` (@upstash/redis).
- */
-function dialectOf(client: RedisLockClient): Dialect {
-  const c = client as unknown as Record<string, unknown>;
-  if (typeof c['defineCommand'] === 'function') return 'ioredis';
-  if (typeof c['sendCommand'] === 'function') return 'node-redis';
-  return 'object-lowercase';
-}
-
 // ---- Implementation ----
 
 export class RedisLockAdapter implements LockProvider {
   private readonly prefix: string;
-  private readonly dialect: Dialect;
+  private readonly dialect: RedisDialect;
 
   constructor(
     private readonly client: RedisLockClient,
     options: { keyPrefix?: string } = {},
   ) {
     this.prefix = options.keyPrefix ?? 'saga:lock';
-    this.dialect = dialectOf(client);
+    this.dialect = redisDialectOf(client);
   }
 
   async acquire(lockKey: string, ttlMs: number): Promise<SagaResult<boolean>> {
@@ -92,7 +79,7 @@ export class RedisLockAdapter implements LockProvider {
     switch (this.dialect) {
       case 'ioredis':    return this.client.set(key, '1', 'NX', 'PX', ttlMs);
       case 'node-redis': return this.client.set(key, '1', { NX: true, PX: ttlMs });
-      default:           return this.client.set(key, '1', { nx: true, px: ttlMs });
+      default:           return this.client.set(key, '1', { nx: true, px: ttlMs }); // e.g. @upstash/redis
     }
   }
 

@@ -311,13 +311,13 @@ Or, with a client you already have, `IdempotencyModule.forRoot({ store: new Redi
 
 > Providing `IDEMPOTENCY_STORE` in your own module does **not** replace the module's store (the interceptor resolves it inside `IdempotencyModule`). Use the `store` option.
 
-**Supported clients** — tested against a real Redis in CI:
+**Supported clients** — ioredis and node-redis are tested against a real Redis in CI:
 
 | Client | Example |
 |---|---|
-| `ioredis` (`Redis`, `Cluster`) | `new RedisIdempotencyStore(new Redis(process.env.REDIS_URL))` |
+| `ioredis` (`Redis`, `Cluster`) | `new RedisIdempotencyStore(new Redis('redis://localhost:6379'))` |
 | `redis` (node-redis v4+) | `const c = createClient({ url }); await c.connect(); new RedisIdempotencyStore(c)` |
-| Upstash-style clients (`set(key, value, { nx, ex })`) | `new RedisIdempotencyStore(upstash)` |
+| Upstash-style clients (`set(key, value, { nx, ex })`) | `new RedisIdempotencyStore(upstash)` — covered by unit tests only, not run against Upstash |
 
 Each client spells `SET`'s options differently; the store detects which one it was given (`defineCommand` → ioredis, `sendCommand` → node-redis, otherwise `{ nx, ex }`). The minimal shape it needs:
 
