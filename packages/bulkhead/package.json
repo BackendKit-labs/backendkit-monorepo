@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/bulkhead",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "Apache-2.0",
   "author": {
     "name": "BackendKit Labs",
@@ -9,7 +9,7 @@
   "homepage": "https://backendkitlabs.dev/docs/bulkhead/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/BackendKit-labs/backendkit-monorepo.git",
+    "url": "git+https://github.com/BackendKit-labs/backendkit-monorepo.git",
     "directory": "packages/bulkhead"
   },
   "description": "Bulkhead concurrency limiting for Node.js — inspired by Resilience4j, with optional NestJS integration",

@@ -1,0 +1,74 @@
+{
+  "name": "@backendkit-labs/nest-deploy",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "BackendKit Labs",
+    "email": "hello@backendkitlabs.dev"
+  },
+  "homepage": "https://backendkitlabs.dev/docs/nest-deploy/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BackendKit-labs/backendkit-monorepo.git",
+    "directory": "packages/nest-deploy"
+  },
+  "description": "CLI de deploy para servicios NestJS — empaqueta dist, instala dependencias de produccion, corre migraciones y genera ZIP",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "nest-deploy": "./dist/bin/nest-deploy.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/ bin/",
+    "format": "prettier --write src/ bin/",
+    "prepublishOnly": "npm run build && npm run test && npm run lint"
+  },
+  "keywords": [
+    "nestjs",
+    "deploy",
+    "cli",
+    "typeorm",
+    "migrations",
+    "pm2",
+    "packaging"
+  ],
+  "bugs": {
+    "url": "https://github.com/BackendKit-labs/backendkit-monorepo/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.5.0",
+    "typescript-eslint": "^8.59.3",
+    "vitest": "^2.0.0"
+  }
+}
