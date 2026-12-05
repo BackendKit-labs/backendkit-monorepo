@@ -1,4 +1,5 @@
-import Redis, { Redis as RedisClient, Cluster } from 'ioredis';
+import { createRequire } from 'node:module';
+import type { Redis as RedisClient, Cluster, RedisOptions } from 'ioredis';
 import { IRateLimiterStore } from '../interfaces/store.interface';
 import { CONSUME_SCRIPT } from './redis-lua';
 
@@ -51,6 +52,7 @@ export class RedisStore implements IRateLimiterStore<unknown>, IAtomicConsumeSto
     if (this.opts.client) {
       this.client = this.opts.client;
     } else {
+      const Redis = loadIoredis();
       this.client = new Redis({
         host: this.opts.host ?? 'localhost',
         port: this.opts.port ?? 6379,
@@ -161,11 +163,18 @@ export class RedisStore implements IRateLimiterStore<unknown>, IAtomicConsumeSto
     return this._rawDelete(key);
   }
 
-  async clear(): Promise<void> {
-    if (this.circuitBreaker) {
-      return this.circuitBreaker.execute(() => this._rawClear());
+  /**
+   * Deletes the keys that start with `prefix` (SCAN + UNLINK). Redis is usually shared with other
+   * data, so a prefix is required: this never runs FLUSHDB.
+   */
+  async clear(prefix?: string): Promise<void> {
+    if (!prefix) {
+      throw new Error('RedisStore.clear() needs a key prefix; it will not delete every key in the Redis database');
     }
-    return this._rawClear();
+    if (this.circuitBreaker) {
+      return this.circuitBreaker.execute(() => this._rawClear(prefix));
+    }
+    return this._rawClear(prefix);
   }
 
   private async _rawGet(key: string): Promise<unknown | null> {
@@ -192,8 +201,26 @@ export class RedisStore implements IRateLimiterStore<unknown>, IAtomicConsumeSto
     await this.client.del(key);
   }
 
-  private async _rawClear(): Promise<void> {
-    await (this.client as RedisClient).flushdb();
+  private async _rawClear(prefix: string): Promise<void> {
+    // ioredis applies its own `keyPrefix` option to commands but not to SCAN's MATCH pattern
+    // or to the keys SCAN returns: match with it, and strip it before UNLINK.
+    const clientPrefix = (this.client as { options?: { keyPrefix?: string } }).options?.keyPrefix ?? '';
+    const match = `${escapeGlob(clientPrefix + prefix)}*`;
+    const nodes: RedisClient[] = isCluster(this.client) ? this.client.nodes('master') : [this.client as RedisClient];
+
+    for (const node of nodes) {
+      let cursor = '0';
+      do {
+        const [next, keys] = await node.scan(cursor, 'MATCH', match, 'COUNT', 500);
+        cursor = next;
+        if (keys.length > 0) {
+          // One key per command: in a cluster a multi-key UNLINK across slots fails (CROSSSLOT).
+          const pipeline = this.client.pipeline();
+          for (const key of keys) pipeline.unlink(key.slice(clientPrefix.length));
+          await pipeline.exec();
+        }
+      } while (cursor !== '0');
+    }
   }
 
   /**
@@ -209,6 +236,29 @@ export class RedisStore implements IRateLimiterStore<unknown>, IAtomicConsumeSto
   getClient(): RedisClient | Cluster {
     return this.client;
   }
+}
+
+/**
+ * ioredis is an optional peer: it is loaded only when a RedisStore has to create its own client,
+ * so importing this package (or using the memory store) never requires it.
+ */
+function loadIoredis(): new (options: RedisOptions) => RedisClient {
+  let mod: { Redis?: unknown; default?: unknown };
+  try {
+    mod = createRequire(import.meta.url)('ioredis') as typeof mod;
+  } catch {
+    throw new Error("RedisStore needs the 'ioredis' package to create a client: npm install ioredis (or pass `client`)");
+  }
+  return (mod.Redis ?? mod.default ?? mod) as new (options: RedisOptions) => RedisClient;
+}
+
+function isCluster(client: RedisClient | Cluster): client is Cluster {
+  return typeof (client as Cluster).nodes === 'function' && (client as { isCluster?: boolean }).isCluster === true;
+}
+
+/** Escape SCAN glob metacharacters so a key prefix is matched literally. */
+function escapeGlob(s: string): string {
+  return s.replace(/[*?[\]\\]/g, '\\$&');
 }
 
 // Helper to check if a store supports atomic consume

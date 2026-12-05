@@ -6,6 +6,8 @@ export {
 export {
   RateLimiterGuard,
   RATE_LIMITER_INSTANCE,
+  RATE_LIMITER_LOGGER,
+  RATE_LIMITER_METRICS,
 } from './rate-limiter.guard';
 export {
   RateLimiterModule,

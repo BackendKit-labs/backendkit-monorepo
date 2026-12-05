@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/rate-limiter",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "author": {
     "name": "BackendKit Labs",
@@ -37,7 +37,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "format": "prettier --write src/",
-    "prepublishOnly": "npm run build && npm run test && npm run lint"
+    "prepublishOnly": "npm run build && npm run test && npm run lint",
+    "test:integration": "vitest run -c vitest.redis.config.ts"
   },
   "keywords": [
     "rate-limiter",

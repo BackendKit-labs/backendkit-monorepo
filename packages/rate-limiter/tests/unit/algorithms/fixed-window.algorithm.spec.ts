@@ -109,8 +109,8 @@ describe('FixedWindowAlgorithm', () => {
 
       expect(result.allowed).toBe(false);
       expect(result.remaining).toBe(0);
-      // count is updated (algorithm tracks actual total even when denied)
-      expect(result.state.count).toBe(13);
+      // a denied request consumes nothing (same rule as the other algorithms and the Redis script)
+      expect(result.state.count).toBe(8);
     });
 
     it('should return correct resetAt', () => {

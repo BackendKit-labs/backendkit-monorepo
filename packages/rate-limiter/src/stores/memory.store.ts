@@ -38,8 +38,14 @@ export class MemoryStore implements IRateLimiterStore<unknown> {
     return Promise.resolve();
   }
 
-  clear(): Promise<void> {
-    this.store.clear();
+  clear(prefix?: string): Promise<void> {
+    if (prefix === undefined) {
+      this.store.clear();
+    } else {
+      for (const key of this.store.keys()) {
+        if (key.startsWith(prefix)) this.store.delete(key);
+      }
+    }
     return Promise.resolve();
   }
 

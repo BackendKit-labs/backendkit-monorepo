@@ -47,20 +47,5 @@ export { calculateDecay, calculateRemaining } from './token-counter';
 export type { Result } from './utils';
 export { ok, fail } from './utils';
 
-// NestJS integration - requires @nestjs/common as peer dependency
-export {
-  RateLimit,
-  RateLimitOptions,
-  RATE_LIMIT_KEY,
-} from './nestjs/rate-limiter.decorator';
-export {
-  RateLimiterGuard,
-  RATE_LIMITER_INSTANCE,
-  RATE_LIMITER_LOGGER,
-  RATE_LIMITER_METRICS,
-} from './nestjs/rate-limiter.guard';
-export {
-  RateLimiterModule,
-  RateLimiterModuleOptions,
-  RateLimiterModuleAsyncOptions,
-} from './nestjs/rate-limiter.module';
+// NestJS integration lives in '@backendkit-labs/rate-limiter/nestjs' so that this entry point
+// can be imported without @nestjs/common (an optional peer).
