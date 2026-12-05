@@ -24,15 +24,17 @@ export class FixedWindowAlgorithm implements IRateLimiterAlgorithm<FixedWindowSt
     const windowStart = this.getWindowStart(now, state.windowMs);
 
     if (windowStart !== state.windowStart) {
+      const allowed = weight <= state.maxRequests;
+      const count = allowed ? weight : 0;
       const newState: FixedWindowState = {
         ...state,
-        count: weight,
+        count,
         windowStart,
       };
 
       return {
-        allowed: weight <= state.maxRequests,
-        remaining: Math.max(0, state.maxRequests - weight),
+        allowed,
+        remaining: allowed ? Math.max(0, state.maxRequests - count) : 0,
         resetAt: windowStart + state.windowMs,
         state: newState,
       };
@@ -40,14 +42,16 @@ export class FixedWindowAlgorithm implements IRateLimiterAlgorithm<FixedWindowSt
 
     const newCount = state.count + weight;
     const allowed = newCount <= state.maxRequests;
+    // A denied request consumes nothing (same rule as the other algorithms and the Redis script).
+    const count = allowed ? newCount : state.count;
 
     return {
       allowed,
-      remaining: Math.max(0, state.maxRequests - newCount),
+      remaining: allowed ? Math.max(0, state.maxRequests - count) : 0,
       resetAt: windowStart + state.windowMs,
       state: {
         ...state,
-        count: newCount,
+        count,
       },
     };
   }

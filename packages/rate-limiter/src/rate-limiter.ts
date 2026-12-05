@@ -158,8 +158,11 @@ export class RateLimiter implements IRateLimiter {
     await this.store.delete(fullKey);
   }
 
+  /** Removes this limiter's keys (`{keyPrefix}{algorithm}:*`), and nothing else in a shared store. */
   async resetAll(): Promise<void> {
-    await this.store.clear();
+    const prefix = `${this.keyPrefix}${this.algorithm.name}:`;
+    await this.store.clear(prefix);
+    await this.fallbackStore?.clear(prefix);
   }
 
   private buildKey(key: string): string {

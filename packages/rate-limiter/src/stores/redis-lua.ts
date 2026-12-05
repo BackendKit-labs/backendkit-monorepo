@@ -62,7 +62,9 @@ elseif algo == 'fixed-window' then
         state = { count = 0, window = windowKey }
     end
 
-    allowed = state.count < maxRequests
+    -- Same rule as the in-memory algorithms: allowed only if the whole weight fits;
+    -- a denied request consumes nothing.
+    allowed = state.count + weight <= maxRequests
     if allowed then
         state.count = state.count + weight
     end
@@ -91,7 +93,7 @@ elseif algo == 'sliding-window-log' then
         state = { timestamps = {} }
     end
 
-    allowed = #state.timestamps < maxRequests
+    allowed = #state.timestamps + weight <= maxRequests
     if allowed then
         for _ = 1, weight do
             table.insert(state.timestamps, now)
@@ -129,9 +131,10 @@ elseif algo == 'sliding-window-counter' then
     local progress = (now - currentWindow * windowMs) / windowMs
     local estimate = state.previousCount * (1 - progress) + state.currentCount
 
-    allowed = estimate < maxRequests
+    allowed = estimate + weight <= maxRequests
     if allowed then
         state.currentCount = state.currentCount + weight
+        estimate = estimate + weight
     end
 
     remaining = math.max(0, math.floor(maxRequests - estimate))
@@ -140,6 +143,11 @@ elseif algo == 'sliding-window-counter' then
 
 else
     return redis.error_reply('Unknown algorithm: ' .. algo)
+end
+
+-- Same contract as the in-memory algorithms: a denied request reports remaining = 0.
+if not allowed then
+    remaining = 0
 end
 
 -- TTL: how long until resetAt (minimum 1 second).

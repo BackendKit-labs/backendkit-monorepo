@@ -15,4 +15,6 @@ export default defineConfig({
   outDir: 'dist',
   target: 'node18',
   platform: 'node',
+  // import.meta.url (used to load the optional ioredis peer lazily) also works in the CJS build.
+  shims: true,
 });

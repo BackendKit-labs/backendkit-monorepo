@@ -3,24 +3,30 @@ import { resolveStoreType, createStore, createRedisStore, getAvailableStores } f
 import { MemoryStore } from '../../../src/stores/memory.store';
 import { ClockMock } from '../../helpers/clock-mock';
 
-// Mock ioredis so RedisStore constructor does not attempt real connection
-vi.mock('ioredis', () => {
-  const MockRedis = vi.fn().mockImplementation(() => ({
+// RedisStore loads ioredis lazily through createRequire (it is an optional peer), so the mock goes
+// there: the constructor must not attempt a real connection.
+const { MockRedis } = vi.hoisted(() => ({
+  MockRedis: vi.fn().mockImplementation(() => ({
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn(),
     on: vi.fn(),
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue('OK'),
     del: vi.fn().mockResolvedValue(1),
-    flushdb: vi.fn().mockResolvedValue('OK'),
     script: vi.fn().mockResolvedValue('sha_mock'),
     evalsha: vi.fn().mockResolvedValue([1, 0, 0, 0]),
     eval: vi.fn().mockResolvedValue([1, 0, 0, 0]),
-  }));
+  })),
+}));
+
+vi.mock('node:module', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:module')>();
   return {
-    default: MockRedis,
-    Redis: MockRedis,
-    Cluster: vi.fn().mockImplementation(() => ({})),
+    ...actual,
+    createRequire: (url: string | URL) => {
+      const real = actual.createRequire(url);
+      return Object.assign((id: string) => (id === 'ioredis' ? { default: MockRedis, Redis: MockRedis } : real(id)), real);
+    },
   };
 });
 

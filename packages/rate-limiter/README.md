@@ -295,9 +295,11 @@ console.log(status.remaining, status.resetAt);
 // Reset a specific key
 await limiter.reset(clientKey);
 
-// Reset all keys (clears the entire store)
+// Reset every key of this limiter (`{keyPrefix}{algorithm}:*`)
 await limiter.resetAll();
 ```
+
+`resetAll()` only removes this limiter's own keys. On Redis it walks them with `SCAN` and deletes them with `UNLINK`: it never runs `FLUSHDB`, so other data in the same Redis database (sessions, caches, other limiters) is left alone. `RedisStore.clear()` therefore requires a key prefix.
 
 ### `RateLimitResult`
 
@@ -428,6 +430,8 @@ if (result.ok && !result.value.allowed) {
   return;
 }
 ```
+
+A request is allowed only if its **whole weight** fits in what is left (`used + weight <= limit`), and a **denied request consumes nothing**. The rule is the same for every algorithm and for both stores (memory and Redis), and a denied result always reports `remaining: 0`. With a limit of 10, weights 4, 5, 5, 1 give: allowed, allowed, denied, allowed.
 
 Token Bucket is the most natural fit: a bucket of 20 tokens refilling at 5/s lets a client make up to 6 cheap (weight=1) requests or 1 expensive (weight=3) request in a given moment without conflating the two.
 
