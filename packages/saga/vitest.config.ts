@@ -5,6 +5,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    exclude: ['tests/redis/**', 'node_modules/**'],  // real Redis: npm run test:integration
     typecheck: {
       tsconfig: './tsconfig.test.json',
     },

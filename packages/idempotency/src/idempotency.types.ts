@@ -1,4 +1,5 @@
 import type { InjectionToken, ModuleMetadata, OptionalFactoryDependency, Type } from '@nestjs/common';
+import type { IdempotencyStore } from './store/idempotency-store.interface.js';
 
 export type IdempotencyStatus = 'pending' | 'completed';
 
@@ -25,6 +26,11 @@ export interface IdempotencyModuleOptions {
   pendingStrategy?: IdempotencyStrategy;
   /** Header name to read the idempotency key from. Default: 'idempotency-key'. */
   keyHeader?: string;
+  /**
+   * Where keys are stored. Default: a new InMemoryIdempotencyStore (single process only).
+   * Pass `new RedisIdempotencyStore(client)` for multiple instances.
+   */
+  store?: IdempotencyStore;
 }
 
 export interface IdempotentOptions {
@@ -35,7 +41,10 @@ export interface IdempotentOptions {
 }
 
 export interface IdempotencyModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
-  useFactory: (...args: unknown[]) => Promise<IdempotencyModuleOptions> | IdempotencyModuleOptions;
+  // `any[]` like Nest's own FactoryProvider: a factory with typed parameters, e.g.
+  // `(config: ConfigService) => ...`, is not assignable to `(...args: unknown[]) => ...`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useFactory: (...args: any[]) => Promise<IdempotencyModuleOptions> | IdempotencyModuleOptions;
   inject?:    (InjectionToken | OptionalFactoryDependency)[];
   useClass?:  Type<IdempotencyOptionsFactory>;
   useExisting?: Type<IdempotencyOptionsFactory>;

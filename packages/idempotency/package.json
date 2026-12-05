@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/idempotency",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "author": {
     "name": "BackendKit Labs",
@@ -26,12 +26,13 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "vitest run tests/unit",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src/",
-    "prepublishOnly": "npm run build && npm run test && npm run lint"
+    "prepublishOnly": "npm run build && npm run test && npm run lint",
+    "test:integration": "vitest run -c vitest.integration.config.ts"
   },
   "keywords": [
     "idempotency",
@@ -79,8 +80,12 @@
     "@eslint/js": "^9.39.4",
     "@nestjs/common": "^10.0.0",
     "@nestjs/core": "^10.0.0",
+    "@nestjs/platform-express": "^10.4.22",
+    "@nestjs/testing": "^10.4.22",
     "@types/node": "^22.0.0",
     "eslint": "^9.0.0",
+    "ioredis": "^5.11.1",
+    "redis": "^4.7.1",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
     "tsup": "^8.0.0",

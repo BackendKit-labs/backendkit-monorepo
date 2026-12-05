@@ -14,11 +14,12 @@ const makeRecord = (overrides: Partial<IdempotencyRecord> = {}): IdempotencyReco
   ...overrides,
 });
 
+// Upstash-style client (no defineCommand / sendCommand): options as a lowercase object.
+// The ioredis and node-redis dialects are covered against a real Redis in tests/integration.
 const makeRedis = (): RedisClient => ({
-  set:   vi.fn(),
-  get:   vi.fn(),
-  setex: vi.fn(),
-  del:   vi.fn(),
+  set: vi.fn(),
+  get: vi.fn(),
+  del: vi.fn(),
 });
 
 describe('RedisIdempotencyStore — setIfAbsent', () => {
@@ -90,17 +91,17 @@ describe('RedisIdempotencyStore — complete', () => {
     store = new RedisIdempotencyStore(redis);
   });
 
-  it('reads, merges completed fields, and writes back with SETEX', async () => {
+  it('reads, merges completed fields, and writes back with SET ... EX', async () => {
     const rec = makeRecord();
     vi.mocked(redis.get).mockResolvedValue(JSON.stringify(rec));
-    vi.mocked(redis.setex).mockResolvedValue('OK');
+    vi.mocked(redis.set).mockResolvedValue('OK');
 
     await store.complete(rec.key, 201, { id: 'order-1' }, 3600);
 
-    expect(redis.setex).toHaveBeenCalledOnce();
-    const [key, ttl, raw] = vi.mocked(redis.setex).mock.calls[0] as [string, number, string];
+    expect(redis.set).toHaveBeenCalledOnce();
+    const [key, raw, opts] = vi.mocked(redis.set).mock.calls[0] as [string, string, { ex: number }];
     expect(key).toBe(rec.key);
-    expect(ttl).toBe(3600);
+    expect(opts).toEqual({ ex: 3600 });
     const written = JSON.parse(raw) as IdempotencyRecord;
     expect(written.status).toBe('completed');
     expect(written.statusCode).toBe(201);
@@ -110,7 +111,7 @@ describe('RedisIdempotencyStore — complete', () => {
   it('is a no-op when GET returns null', async () => {
     vi.mocked(redis.get).mockResolvedValue(null);
     await store.complete('ghost', 200, null, 60);
-    expect(redis.setex).not.toHaveBeenCalled();
+    expect(redis.set).not.toHaveBeenCalled();
   });
 });
 

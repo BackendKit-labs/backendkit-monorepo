@@ -224,6 +224,7 @@ IdempotencyModule.forRootAsync({
 | `ttlSeconds` | `number` | `86400` | How long to cache a completed response (24 h). |
 | `pendingStrategy` | `'reject' \| 'replay'` | `'reject'` | What to do when a request arrives while an identical one is in-flight. |
 | `keyHeader` | `string` | `'idempotency-key'` | HTTP header name to read the idempotency key from. |
+| `store` | `IdempotencyStore` | new `InMemoryIdempotencyStore` | Where keys live. Use `new RedisIdempotencyStore(client)` for more than one instance. |
 
 `IdempotencyModule` is registered as **global** — import it once in `AppModule` and `@Idempotent()` is available everywhere.
 
@@ -285,59 +286,48 @@ IdempotencyModule.forRoot({ ttlSeconds: 3600 })
 
 For production deployments with multiple instances. Atomicity guaranteed by a single `SET key value NX EX ttl` command — no `GET` + `SET` race condition.
 
-```typescript
-import { IdempotencyModule, RedisIdempotencyStore, IDEMPOTENCY_STORE } from '@backendkit-labs/idempotency';
-import { createClient } from 'redis';
-
-// node-redis adapter
-const redis = createClient({ url: process.env.REDIS_URL });
-await redis.connect();
-
-IdempotencyModule.forRoot({
-  ttlSeconds: 86_400,
-  // Override the default InMemoryStore with Redis
-  // (inject the store via IDEMPOTENCY_STORE token in forRootAsync)
-})
-```
-
-For full Redis store setup, use `forRootAsync` and inject your Redis client:
+Pass it as the module's `store` option. With `forRootAsync` you can build it from an injected client:
 
 ```typescript
-import { IdempotencyModule, RedisIdempotencyStore, IDEMPOTENCY_STORE } from '@backendkit-labs/idempotency';
+import { IdempotencyModule, RedisIdempotencyStore } from '@backendkit-labs/idempotency';
+import Redis from 'ioredis';
 
 @Module({
   imports: [
     IdempotencyModule.forRootAsync({
       imports:    [RedisModule],
-      inject:     [REDIS_CLIENT],
-      useFactory: (redisClient) => ({
+      inject:     [REDIS_CLIENT],                // your ioredis or node-redis client
+      useFactory: (redis: Redis) => ({
         ttlSeconds: 86_400,
+        store:      new RedisIdempotencyStore(redis),
       }),
     }),
-  ],
-  providers: [
-    {
-      provide:  IDEMPOTENCY_STORE,
-      inject:   [REDIS_CLIENT],
-      useFactory: (redisClient) => new RedisIdempotencyStore(redisClient),
-    },
   ],
 })
 export class AppModule {}
 ```
 
-`RedisIdempotencyStore` expects a client that satisfies the minimal `RedisClient` interface:
+Or, with a client you already have, `IdempotencyModule.forRoot({ store: new RedisIdempotencyStore(redis) })`.
+
+> Providing `IDEMPOTENCY_STORE` in your own module does **not** replace the module's store (the interceptor resolves it inside `IdempotencyModule`). Use the `store` option.
+
+**Supported clients** — ioredis and node-redis are tested against a real Redis in CI:
+
+| Client | Example |
+|---|---|
+| `ioredis` (`Redis`, `Cluster`) | `new RedisIdempotencyStore(new Redis('redis://localhost:6379'))` |
+| `redis` (node-redis v4+) | `const c = createClient({ url }); await c.connect(); new RedisIdempotencyStore(c)` |
+| Upstash-style clients (`set(key, value, { nx, ex })`) | `new RedisIdempotencyStore(upstash)` — covered by unit tests only, not run against Upstash |
+
+Each client spells `SET`'s options differently; the store detects which one it was given (`defineCommand` → ioredis, `sendCommand` → node-redis, otherwise `{ nx, ex }`). The minimal shape it needs:
 
 ```typescript
 interface RedisClient {
-  set(key: string, value: string, options: { nx: boolean; ex: number }): Promise<string | null>;
-  get(key: string): Promise<string | null>;
-  setex(key: string, seconds: number, value: string): Promise<unknown>;
+  get(key: string): Promise<unknown>;
   del(key: string): Promise<unknown>;
+  set(...args: any[]): Promise<unknown>;
 }
 ```
-
-Both `ioredis` and `node-redis` satisfy this interface.
 
 ### Custom Store
 
@@ -361,13 +351,10 @@ export class DynamoIdempotencyStore implements IdempotencyStore {
 }
 ```
 
-Then register it via the `IDEMPOTENCY_STORE` token:
+Then pass it as the `store` option:
 
 ```typescript
-{
-  provide:  IDEMPOTENCY_STORE,
-  useClass: DynamoIdempotencyStore,
-}
+IdempotencyModule.forRoot({ store: new DynamoIdempotencyStore() })
 ```
 
 ---
@@ -414,7 +401,7 @@ All errors are standard NestJS `HttpException` subclasses and are handled by Nes
 ```
 IdempotencyModule.forRoot()
   ├── registers IdempotencyInterceptor as APP_INTERCEPTOR (global)
-  ├── provides InMemoryIdempotencyStore via IDEMPOTENCY_STORE token
+  ├── provides IDEMPOTENCY_STORE: options.store, or a new InMemoryIdempotencyStore
   └── provides Reflector (required for reading @Idempotent() metadata)
 
 IdempotencyInterceptor

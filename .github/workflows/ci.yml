@@ -18,6 +18,15 @@ jobs:
       matrix:
         node-version: [20, 22, 24]
 
+    # Real Redis for the integration tests (idempotency store, saga lock).
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +46,11 @@ jobs:
 
       - name: Run tests
         run: npx turbo run test
+
+      - name: Run integration tests (real Redis)
+        run: npx turbo run test:integration
+        env:
+          REDIS_URL: redis://localhost:6379
 
       # Libraries are built on every supported Node version. The site (apps/web,
       # Astro 7) needs Node >= 22.23.4, so it is built in its own job below.
